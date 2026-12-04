@@ -1,6 +1,6 @@
 <div align="center">
 
-# LASER: A Neuro-Symbolic Framework for Learning Spatial-Temporal Scene Graphs with Weak Supervision
+# Quick Vasion: A Neuro-Symbolic Framework for Learning Spatial-Temporal Scene Graphs with Weak Supervision
 
 </div>
 
