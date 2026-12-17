@@ -4,8 +4,10 @@ setup(
     name="quick-vasion",
     version="0.1.0",
     description="Quick-Vasion video understanding and scene graph tools",
-    author="Jiani Huang, Matthew Kuo",
-    author_email="jianih@seas.upenn.edu",
+    author="SCAR Group Team",
+    author_email="Dev.Abdelrhman@icloud.com",
+    maintainer="SCAR Group Team",
+    maintainer_email="Dev.Abdelrhman@icloud.com",
     packages=find_packages(),
     install_requires=[
         "torch",

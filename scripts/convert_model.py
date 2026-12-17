@@ -8,7 +8,7 @@ def parse_args():
     parser = argparse.ArgumentParser("Convert PyTorch model to weights-only format")
     parser.add_argument("--model-dir", 
                        type=str, 
-                       default="/home/jianih/research/LASER/data/LLaVA-Video-178K-v2/models/ensemble-02-10",
+                       default="/home/scar_group/research/LASER/data/LLaVA-Video-178K-v2/models/ensemble-02-10",
                        help="Directory containing the model")
     parser.add_argument("--model-name", 
                        type=str, 
@@ -20,7 +20,7 @@ def parse_args():
                        help="Specific epoch to convert. If not provided, uses the latest epoch")
     parser.add_argument("--output-dir", 
                        type=str, 
-                       default="/home/jianih/research/LASER/data/LLaVA-Video-178K-v2/checkpoints",
+                       default="/home/scar_group/research/LASER/data/LLaVA-Video-178K-v2/checkpoints",
                        help="Output directory for the converted model")
     return parser.parse_args()
 

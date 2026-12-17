@@ -111,8 +111,8 @@ def construct_mask_generator(sam_model, dataset=None, mask_config=None):
 
 if __name__ == "__main__":
     example_ct = 10000
-    main_data_folder = "/home/jianih/common-data/llava_video_178k/LLaVA-Video-178K"
-    output_path = f'/home/jianih/research/LASER/data/LLaVA-Video-178K/outputs/mini_LLaVA_{example_ct}'
+    main_data_folder = "/home/scar_group/common-data/llava_video_178k/LLaVA-Video-178K"
+    output_path = f'/home/scar_group/research/LASER/data/LLaVA-Video-178K/outputs/mini_LLaVA_{example_ct}'
     data_name = f"mini_LLaVA_{example_ct}.json"
     
     parser = argparse.ArgumentParser()
@@ -133,7 +133,7 @@ if __name__ == "__main__":
     data = json.load(open(data_path, 'r'))
     
     ##### load Sam2 #####
-    checkpoint_path = os.path.join("/home/mkuo/research/LASER/LASER-unified/src/openpvsg/SAM_related/checkpoints", "sam2.1_hiera_base_plus.pt")
+    checkpoint_path = os.path.join("/home/scar_group/research/LASER/LASER-unified/src/openpvsg/SAM_related/checkpoints", "sam2.1_hiera_base_plus.pt")
     config_path = "configs/sam2.1/sam2.1_hiera_b+.yaml"
     device = "cuda:0"
     sam2 = build_sam2(config_path, checkpoint_path, device=device, apply_postprocessing=False)
