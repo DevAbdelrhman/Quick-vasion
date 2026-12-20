@@ -1,4 +1,7 @@
 import os
+import torch
+from hydra.core.global_hydra import GlobalHydra
+from hydra import initialize_config_dir
 import json
 import numpy as np
 
@@ -133,10 +136,19 @@ if __name__ == "__main__":
     data = json.load(open(data_path, 'r'))
     
     ##### load Sam2 #####
-    checkpoint_path = os.path.join("/home/scar_group/research/LASER/LASER-unified/src/openpvsg/SAM_related/checkpoints", "sam2.1_hiera_base_plus.pt")
-    config_path = "configs/sam2.1/sam2.1_hiera_b+.yaml"
-    device = "cuda:0"
-    sam2 = build_sam2(config_path, checkpoint_path, device=device, apply_postprocessing=False)
+    checkpoint_path = "/Users/abdelrhmansaied/Projects/sam2/checkpoints/sam2.1_hiera_base_plus.pt"
+    config_dir = "/Users/abdelrhmansaied/Projects/sam2/sam2/configs"
+    config_path = "sam2.1/sam2.1_hiera_b+"
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+
+    GlobalHydra.instance().clear()
+    with initialize_config_dir(version_base=None, config_dir=config_dir):
+        sam2 = build_sam2(
+            config_path,
+            checkpoint_path,
+            device=device,
+            apply_postprocessing=False
+        )
     target_fps = 1
     
     nl_data = {}

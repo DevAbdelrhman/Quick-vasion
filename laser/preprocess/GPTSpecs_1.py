@@ -1,4 +1,6 @@
 from openai import OpenAI
+from dotenv import load_dotenv
+from pathlib import Path
 import os
 import json
 import regex as re
@@ -7,13 +9,29 @@ import multiprocessing
 from multiprocessing import Manager
 from laser.preprocess.prompts import wrap_prompt, user
 
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
 var_list = ["A", "B", "C", "D", "E"]
 indentation_list = ["-", "+"]
 re_num = "\([0-9a-zA-Z\,\- ]+\)"
 re_letter = "([a-z]+)\..*"
 
-client = OpenAI()
+_client = None
 
+def get_client():
+    global _client
+    if _client is None:
+        api_key = os.getenv("NVIDIA_API_KEY")
+        if not api_key:
+            raise RuntimeError("NVIDIA_API_KEY is missing from .env")
+        _client = OpenAI(
+            api_key=api_key,
+            base_url=os.getenv(
+                "NVIDIA_BASE_URL",
+                "https://integrate.api.nvidia.com/v1"
+            )
+        )
+    return _client
 def matching_vids(original_vid_captions, gpt_vid):
     best_match = None
     smallest_diff = float('inf')
@@ -35,10 +53,11 @@ def query_one_batch(action_prompt_ls, lock, shared_cache, store_cache_path):
     prompt = wrap_prompt(action_prompt_ls, few_shot=True)
     cache = {}
     
-    response = client.chat.completions.create(
-        model="gpt-4o",
+    response = get_client().chat.completions.create(
+        model=os.getenv("NVIDIA_MODEL", "qwen/qwen4-35b-a3b"),
         response_format={"type": "json_object"},
         temperature=0,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         messages=[
             {"role": "system", "content": user},
             {"role": "user", "content": prompt}
@@ -46,12 +65,26 @@ def query_one_batch(action_prompt_ls, lock, shared_cache, store_cache_path):
     )
 
     full_reply_content = response.choices[0].message.content
-    
+
+    if not full_reply_content:
+        print("NVIDIA returned an empty response")
+        return
+
+    full_reply_content = full_reply_content.strip()
+
+    full_reply_content = re.sub(
+        r"^```(?:json)?\s*|\s*```$",
+        "",
+        full_reply_content,
+        flags=re.IGNORECASE
+    ).strip()
+
     try:
         action_responses = json.loads(full_reply_content)
-        
-    except json.decoder.JSONDecodeError:
-        print("JSON decode error, throwing this batch away")
+
+    except json.decoder.JSONDecodeError as e:
+        print(f"JSON decode error: {e}")
+        print("Response:", full_reply_content[:500])
         return
 
     if type(action_responses) == list:
@@ -178,7 +211,7 @@ class GPTSpecPart1:
         if len(all_action_prompt_ls) == 0:
             return
 
-        worker_ct = int(multiprocessing.cpu_count() - 20) 
+        worker_ct = max(1, multiprocessing.cpu_count() - 20) 
         # worker_ct = 1
         
         # Chunk does not improve batch process ability

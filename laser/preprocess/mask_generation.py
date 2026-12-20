@@ -1,24 +1,26 @@
-# This is adapted from AutoSeg_SAM2: https://github.com/zrporz/AutoSeg-SAM2/tree/main
+# Adapté depuis AutoSeg_SAM2 : https://github.com/zrporz/AutoSeg-SAM2/tree/main / This is adapted from AutoSeg_SAM2: https://github.com/zrporz/AutoSeg-SAM2/tree/main
 
 import os
 import torch
 import cv2
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')  # Use the 'Agg' backend
+matplotlib.use('Agg')  # Utiliser le moteur « Agg » / Use the 'Agg' backend
 import matplotlib.pyplot as plt
 from PIL import Image
 import random
 from datetime import datetime
 from typing import Dict, List
 
-# use bfloat16 for the entire notebook
-torch.autocast(device_type="cuda", dtype=torch.bfloat16).__enter__()
+# Configurer le périphérique d'exécution. / use bfloat16 for the entire notebook
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-if torch.cuda.get_device_properties(0).major >= 8:
-    # turn on tfloat32 for Ampere GPUs (https://pytorch.org/docs/stable/notes/cuda.html#tensorfloat-32-tf32-on-ampere-devices)
-    torch.backends.cuda.matmul.allow_tf32 = True
-    torch.backends.cudnn.allow_tf32 = True
+if DEVICE == "cuda":
+    torch.autocast(device_type="cuda", dtype=torch.bfloat16).__enter__()
+
+    if torch.cuda.get_device_properties(0).major >= 8:
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
 
 from sam2.automatic_mask_generator import SAM2AutomaticMaskGenerator
 
@@ -34,16 +36,16 @@ def load_video(video_path, target_fps = None, custom_frames=None, smooth_frames=
     # video_window = np.stack(video)
     original_fps = cap.get(cv2.CAP_PROP_FPS)
     if not target_fps is None:
-        # Ensure target FPS is less than or equal to original FPS
+        # Vérifier que le FPS cible est inférieur ou égal au FPS original / Ensure target FPS is less than or equal to original FPS
         if target_fps > original_fps:
             raise ValueError("Target FPS cannot be higher than original FPS.")
 
-        # Calculate the sample rate
+        # Calculer le taux d'échantillonnage / Calculate the sample rate
         sample_rate = int(original_fps / target_fps)
 
     while(cap.isOpened()):
         iter_count += 1
-        # Capture frames in the video
+        # Capturer les images de la vidéo / Capture frames in the video
         ret, frame = cap.read()
 
         if ret == True:
@@ -53,7 +55,7 @@ def load_video(video_path, target_fps = None, custom_frames=None, smooth_frames=
         
     new_video = []
 
-    # for gt only sampling
+    # Échantillonnage uniquement pour les vérités terrain / Ground-truth-only sampling
     if custom_frames is not None:
         sample_rate = 1
         custom_frames = generate_new_frame_list(custom_frames)
@@ -63,7 +65,7 @@ def load_video(video_path, target_fps = None, custom_frames=None, smooth_frames=
             continue
         sampled_img = video[i]
         sampled_img = cv2.cvtColor(sampled_img, cv2.COLOR_BGR2RGB)
-        new_video.append(sampled_img)  # Assuming you want the frames as numpy arrays
+        new_video.append(sampled_img)  # Les images sont supposées être des tableaux NumPy / Assuming you want the frames as numpy arrays
     
     if smooth_frames:
         assert len(new_video) == len(custom_frames)
@@ -71,38 +73,38 @@ def load_video(video_path, target_fps = None, custom_frames=None, smooth_frames=
     return new_video
 
 def generate_new_frame_list(custom_frames, GAP_THRESHOLD=15):
-    # Ensure the custom frames are sorted
+    # S'assurer que les images personnalisées sont triées / Ensure the custom frames are sorted
     custom_frames.sort()
 
-    # Final list that will contain the new frames
+    # Liste finale qui contiendra les nouvelles images / Final list that will contain the new frames
     new_list = []
 
-    # Iterate over consecutive custom frames
+    # Parcourir les images personnalisées consécutives / Iterate over consecutive custom frames
     for i in range(len(custom_frames) - 1):
         start_frame = custom_frames[i]
         end_frame = custom_frames[i + 1]
 
-        # Append the start frame to the new list
+        # Ajouter l'image de départ à la nouvelle liste / Append the start frame to the new list
         if not new_list:
             new_list.append(start_frame)
         
-        # Insert intermediate frames if the gap between start and end frame is larger than GAP_THRESHOLD
+        # Insérer les images intermédiaires si l'écart entre le début et la fin dépasse GAP_THRESHOLD / Insert intermediate frames if the gap between start and end frame is larger than GAP_THRESHOLD
         while end_frame - start_frame > GAP_THRESHOLD:
             start_frame += GAP_THRESHOLD
             new_list.append(start_frame)
         
-        # Finally, add the end frame
+        # Ajouter enfin l'image de fin / Finally, add the end frame
         new_list.append(end_frame)
 
-    # Handle the last custom frame (no need for gaps)
+    # Traiter la dernière image personnalisée (sans besoin d'espacement) / Handle the last custom frame (no need for gaps)
     if custom_frames:
         if new_list[-1] != custom_frames[-1]:
             new_list.append(custom_frames[-1])
 
-    # Ensure new_list is ordered
+    # S'assurer que new_list est ordonnée / Return the final list
     new_list.sort()
     
-    # Return the final list
+    # Retourner la liste finale / Return the final list
     return new_list
 
 
@@ -156,7 +158,7 @@ def show_box(box, ax, object_id):
     ax.add_patch(plt.Rectangle((x0, y0), w, h, edgecolor=color, facecolor=(0,0,0,0), lw=2))
     
 def list_depth(lst):
-    """Calculates the depth of a nested list."""
+    """Calcule la profondeur d'une liste imbriquée. / Calculates the depth of a nested list."""
 
     if not (isinstance(lst, list) or isinstance(lst, torch.Tensor)):
         return 0
@@ -172,24 +174,24 @@ def normalize_prompt(points, labels):
     return points, labels
 
 def save_prompts_one_image(frame_image, boxes, points, labels, save_path):
-    # Create a figure and axis
+    # Créer une figure et un axe / Create a figure and axis
     fig, ax = plt.subplots(1, figsize=(6, 6))
 
-    # Display the frame image
+    # Afficher l'image de la trame / Display the frame image
     ax.imshow(frame_image)
     ax.axis('off')
 
     points, labels = normalize_prompt(points, labels)
     
     for object_id, (box, point_ls, label_ls) in enumerate(zip(boxes, points, labels)):
-        # Add the bounding boxes
+        # Ajouter les boîtes englobantes / Add the bounding boxes
         if not box is None:
             show_box(box.cpu(), ax, object_id=object_id)
             
         if not len(point_ls) == 0:
             show_points(point_ls.cpu(), label_ls.cpu(), ax, object_id=object_id)
         
-    # Show the plot
+    # Afficher le graphique / Show the plot
     plt.savefig(save_path)
     plt.close()
     
@@ -214,18 +216,18 @@ def save_video_prompts_visualization(video_tensor, video_boxes, video_points, vi
     
     
 def save_mask_one_image(frame_image, masks, save_path):
-    # Create a figure and axis
+    # Créer une figure et un axe / Create a figure and axis
     fig, ax = plt.subplots(1, figsize=(6, 6))
 
-    # Display the frame image
+    # Afficher l'image de la trame / Display the frame image
     ax.imshow(frame_image)
     ax.axis('off')
 
-    # Add the bounding boxes
+    # Ajouter les boîtes englobantes / Add the bounding boxes
     for obj_id, mask in masks.items():
         show_mask(mask, ax, obj_id, random_color=False)
         
-    # Show the plot
+    # Afficher le graphique / Show the plot
     plt.savefig(save_path)
     plt.close()
     
@@ -243,17 +245,18 @@ def save_video_masks_visualization(video_tensor, video_masks, video_id, video_sa
         
 def mask_nms(masks, scores, iou_thr=0.7, score_thr=0.1, inner_thr=0.2, **kwargs):
     """
-    Perform mask non-maximum suppression (NMS) on a set of masks based on their scores.
+    Applique la suppression des masques non maximaux (NMS) à un ensemble de masques selon leurs scores.
+    Performs mask non-maximum suppression (NMS) on a set of masks based on their scores.
     
     Args:
-        masks (torch.Tensor): has shape (num_masks, H, W)
-        scores (torch.Tensor): The scores of the masks, has shape (num_masks,)
-        iou_thr (float, optional): The threshold for IoU.
-        score_thr (float, optional): The threshold for the mask scores.
-        inner_thr (float, optional): The threshold for the overlap rate.
-        **kwargs: Additional keyword arguments.
+        masks (torch.Tensor) : a la forme (num_masks, H, W)
+        scores (torch.Tensor): Les scores des masques, de forme (num_masks,)
+        iou_thr (float, optional): Le seuil pour l'IoU.
+        score_thr (float, optional): Le seuil pour les scores des masques.
+        inner_thr (float, optional): Le seuil pour le taux de chevauchement.
+        **kwargs: Arguments nommés supplémentaires.
     Returns:
-        selected_idx (torch.Tensor): A tensor representing the selected indices of the masks after NMS.
+        selected_idx (torch.Tensor): Un tenseur représentant les indices des masques sélectionnés après la NMS.
     """
 
     scores, idx = scores.sort(0, descending=True)
@@ -271,7 +274,7 @@ def mask_nms(masks, scores, iou_thr=0.7, score_thr=0.1, inner_thr=0.2, **kwargs)
             union = torch.sum(torch.logical_or(masks_ord[i], masks_ord[j]), dtype=torch.float)
             iou = intersection / union
             iou_matrix[i, j] = iou
-            # select mask pairs that may have a severe internal relationship
+            # Sélectionner les paires de masques pouvant avoir une relation interne importante / select mask pairs that may have a severe internal relationship
             if intersection / masks_area[i] < 0.5 and intersection / masks_area[j] >= 0.85:
                 inner_iou = 1 - (intersection / masks_area[j]) * (intersection / masks_area[i])
                 inner_iou_matrix[i, j] = inner_iou
@@ -292,7 +295,7 @@ def mask_nms(masks, scores, iou_thr=0.7, score_thr=0.1, inner_thr=0.2, **kwargs)
     keep_inner_u = inner_iou_max_u <= 1 - inner_thr
     keep_inner_l = inner_iou_max_l <= 1 - inner_thr
     
-    # If there are no masks with scores above threshold, the top 3 masks are selected
+    # S'il n'y a aucun masque dont le score dépasse le seuil, les 3 meilleurs masques sont sélectionnés / If there are no masks with scores above threshold, the top 3 masks are selected
     k = min(len(scores), 3)
     if keep_conf.sum() == 0:
         index = scores.topk(k).indices
@@ -331,7 +334,7 @@ def filter(keep: torch.Tensor, masks_result) -> None:
     return result_keep
 
 def masks_update(*args, **kwargs):
-    # remove redundant masks based on the scores and overlap rate between masks
+    # Supprimer les masques redondants selon leurs scores et leur taux de chevauchement / remove redundant masks based on the scores and overlap rate between masks
     masks_new = ()
     for masks_lvl in (args):
         if not len(masks_lvl) == 0:
@@ -348,30 +351,30 @@ def masks_update(*args, **kwargs):
 
 def save_mask(mask,frame_idx,save_dir):
     image_array = (mask * 255).astype(np.uint8)
-    # 创建图像对象
+    # Créer l'objet image / Create an image object
     image = Image.fromarray(image_array[0])
 
-    # 保存图像
+    # Enregistrer l'image / Save the image
     image.save(os.path.join(save_dir,f'{frame_idx:03}.png'))
 
-# TODO: Change this, very werid outputs
+# TODO : Modifier ceci, les sorties sont très étranges / TODO: Change this, very werid outputs
 def save_masks(mask_list,frame_idx, save_dir):
     os.makedirs(save_dir,exist_ok=True)
     if len(mask_list[0].shape) == 3:
-        # 计算拼接图片的尺寸
+        # Calculer les dimensions de l'image assemblée / Calculate the stitched image dimensions
         total_width = mask_list[0].shape[2] * len(mask_list)
         max_height = mask_list[0].shape[1]
-        # 创建大图片
+        # Créer la grande image / Create a large image
         final_image = Image.new('RGB', (total_width, max_height))
         for i, img in enumerate(mask_list):
             img = Image.fromarray((img[0] * 255).astype(np.uint8)).convert("RGB")
             final_image.paste(img, (i * img.width, 0))
         final_image.save(os.path.join(save_dir,f"mask_{frame_idx:03}.png"))
     else:
-        # 计算拼接图片的尺寸
+        # Calculer les dimensions de l'image assemblée / Calculate the stitched image dimensions
         total_width = mask_list[0].shape[1] * len(mask_list)
         max_height = mask_list[0].shape[0]
-        # 创建大图片
+        # Créer la grande image / Create a large image
         final_image = Image.new('RGB', (total_width, max_height))
         for i, img in enumerate(mask_list):
             img = Image.fromarray((img * 255).astype(np.uint8)).convert("RGB")
@@ -409,14 +412,14 @@ def sample_points(masks, enlarge_bbox,positive_num=1,negtive_num=40):
     return output_points
 
 def sample_points_from_mask(mask):
-    # 获取所有True值的索引
+    # Obtenir les indices des valeurs True / Get the indices of the True values
     true_indices = np.argwhere(mask)
 
-    # 检查是否存在True值
+    # Vérifier si des valeurs True existent / Check whether True values exist
     if true_indices.size == 0:
         raise ValueError("The mask does not contain any True values.")
 
-    # 从True值索引中随机抽取一个点
+    # Sélectionner aléatoirement un point parmi les indices des valeurs True / Randomly select a point from the indices of True values
     random_index = np.random.choice(len(true_indices))
     sample_point = true_indices[random_index]
 
@@ -426,7 +429,6 @@ def sample_points_from_mask(mask):
 def search_new_obj(masks_from_prev, mask_list, other_masks_list=None,mask_ratio_thresh=0,ratio=0.5, area_threash = 5000):
     new_mask_list = []
 
-    # 计算mask_none，表示不包含在任何一个之前的mask中的区域
     mask_none = ~masks_from_prev[0].copy()[0]
     for prev_mask in masks_from_prev[1:]:
         mask_none &= ~prev_mask[0]
@@ -441,7 +443,7 @@ def search_new_obj(masks_from_prev, mask_list, other_masks_list=None,mask_ratio_
    
     if other_masks_list is not None:
         for mask in other_masks_list:
-            if mask_none.sum() / (mask_none.shape[0] * mask_none.shape[1]) > mask_ratio_thresh: # 还有很多的空隙，大于当前 thresh
+            if mask_none.sum() / (mask_none.shape[0] * mask_none.shape[1]) > mask_ratio_thresh:             # Il reste beaucoup d'espaces vides, au-delà du seuil actuel / There are still many gaps, greater than the current threshold / There are still many gaps, greater than the current threshold
                 seg = mask['segmentation']
                 if (mask_none & seg).sum()/seg.sum() > ratio and seg.sum() > area_threash:
                     new_mask_list.append(mask)
@@ -452,15 +454,15 @@ def search_new_obj(masks_from_prev, mask_list, other_masks_list=None,mask_ratio_
     return new_mask_list
 
 def get_bbox_from_mask(mask):
-    # 获取非零元素的行列索引
+    # Obtenir les indices des lignes et colonnes des éléments non nuls / Get the row and column indices of non-zero elements
     rows = np.any(mask, axis=1)
     cols = np.any(mask, axis=0)
     
-    # 找到非零行和列的最小和最大索引
+    # Trouver les indices minimum et maximum des lignes et colonnes non nulles / Find the minimum and maximum indices of the non-zero rows and columns
     ymin, ymax = np.where(rows)[0][[0, -1]]
     xmin, xmax = np.where(cols)[0][[0, -1]]
     
-    # 计算宽度和高度
+    # Calculer la largeur et la hauteur / Calculate the width and height
     width = xmax - xmin + 1
     height = ymax - ymin + 1
     
@@ -536,11 +538,11 @@ class Prompts:
         else:
             raise StopIteration
 
-# Propagating all existing masks throughout the video
+# Propager tous les masques existants dans toute la vidéo / Propagating all existing masks throughout the video
 def get_video_segments(prompts_loader,predictor,inference_state,final_output=False):
     video_segments = {}
     
-    # First deal the prompts
+    # Traiter d'abord les invites / First deal the prompts
     for batch_prompts in prompts_loader:
         predictor.reset_state(inference_state)
         for id, prompt_list in batch_prompts.items():
@@ -553,34 +555,34 @@ def get_video_segments(prompts_loader,predictor,inference_state,final_output=Fal
                     mask=prompt[1]
                 )
                 
-        # start_frame_idx = 0 if final_output else None
+        # start_frame_idx = 0 if final_output else None / start_frame_idx = 0 if final_output else None
         torch.autocast("cuda", dtype=torch.bfloat16).__enter__()
         for out_frame_idx, out_obj_ids, out_mask_logits in predictor.propagate_in_video(inference_state):
             if out_frame_idx not in video_segments:
                 video_segments[out_frame_idx] = { }
             for i, out_obj_id in enumerate(out_obj_ids):
                 video_segments[out_frame_idx][out_obj_id] = (out_mask_logits[i] > 0.0).cpu().numpy()
-                # TODO: For user experience, update the output masks once it is generated
+                # TODO : Pour l'expérience utilisateur, mettre à jour les masques dès leur génération / TODO: For user experience, update the output masks once it is generated
                 
         if final_output:
             for out_frame_idx, out_obj_ids, out_mask_logits in predictor.propagate_in_video(inference_state,reverse=True):
                 for i, out_obj_id in enumerate(out_obj_ids):
                     video_segments[out_frame_idx][out_obj_id] = (out_mask_logits[i] > 0.0).cpu().numpy()
-                    # TODO: For user experience, update the output masks once it is generated
+                    # TODO : Pour l'expérience utilisateur, mettre à jour les masques dès leur génération / TODO: For user experience, update the output masks once it is generated
     
     return video_segments
 
-# High level algorithm
-# current_fid = 0, tube = empty
-# while true:
-#     image = video[current_fid]
-#     current_image_masks = sam2.extract_masks(image) // Get the masks from the specific image
+# Algorithme de haut niveau / High-level algorithm
+# current_fid = 0, tube = vide / current_fid = 0, tube = empty
+# while true : / while true:
+#     image = video[current_fid] / image = video[current_fid]
+#     current_image_masks = sam2.extract_masks(image) // Obtenir les masques de l'image concernée / Get the masks from the specific image
 #     if tube[current_fid] == current_image_masks:
-#         break // Check saturation
-#     sam2.set_new_masks(current_image_masks) // Let SAM2 know there are some new objects occurred in the video
-#     tubes =  sam2.extract_tubes(video)  // propagate the masks throughout the full video
-#     most_empty_frame = check_empty_frame(tubes) // Select the most empty frame from the whole tube
-#     current_fid = most_empty_frame
+#         break // Vérifier la saturation / Check saturation
+#     sam2.set_new_masks(current_image_masks) // Informer SAM2 que de nouveaux objets sont apparus dans la vidéo / Let SAM2 know that new objects occurred in the video
+#     tubes = sam2.extract_tubes(video) // Propager les masques sur toute la vidéo / Propagate the masks throughout the full video
+#     most_empty_frame = check_empty_frame(tubes) // Sélectionner l'image la plus vide dans le tube complet / Select the most empty frame from the whole tube
+#     current_fid = most_empty_frame / current_fid = most_empty_frame
 
 def gen_video_masks(
     predictor, mask_generator, video_tensor, inference_state,
@@ -589,80 +591,82 @@ def gen_video_masks(
     masks_first_frame=None
 ):
     """
+    Génère les masques des objets dans une vidéo, en mettant à jour et en affinant
+    itérativement les masques pour les propager sur toutes les images.
     Generate masks for objects in a video, iteratively updating and refining
     the masks to propagate across frames.
 
     Args:
-        predictor: Model to predict mask propagation across frames.
-        mask_generator: Model to generate masks for individual frames.
-        video_tensor: Tensor representing the video frames.
-        inference_state: State used by the predictor for mask inference.
-        target_fps: Target frames per second for processing.
-        batch_size: Number of frames to process in a batch.
-        vis_frame_stride: Stride to select frames for visualization.
-        iou_thr: IOU threshold for mask updates.
-        score_thr: Confidence score threshold for masks.
-        inner_thr: Threshold for internal mask filtering.
-        masks_first_frame: Precomputed masks for the first frame, if available.
+        predictor: Modèle chargé de prédire la propagation des masques entre les images.
+        mask_generator: Modèle chargé de générer les masques des images individuelles.
+        video_tensor: Tenseur représentant les images de la vidéo.
+        inference_state: État utilisé par le prédicteur pour l'inférence des masques.
+        target_fps: Nombre cible d'images par seconde pour le traitement.
+        batch_size: Nombre d'images traitees par lot.
+        vis_frame_stride: Intervalle entre les images selectionnees pour la visualisation.
+        iou_thr: Seuil IOU pour la mise a jour des masques.
+        score_thr: Seuil de confiance pour les masques.
+        inner_thr: Seuil de filtrage interne des masques.
+        masks_first_frame: Masques précalculés pour la première image, si disponibles.
 
     Returns:
-        video_segments: Dictionary of masks per frame after processing.
-        success: Boolean indicating whether the processing was successful.
+        video_segments: Dictionnaire des masques par image apres traitement.
+        success: Booléen indiquant si le traitement a réussi.
     """
 
-    # Initialize variables
-    masks_from_prev = []  # Masks from the previous iteration
-    video_segments = {}   # Stores processed mask segments for each frame
-    now_frame = 0         # Current frame index
-    iter_count = 0        # Iteration counter
-    success = True        # Processing success flag
-    prompts_loader = Prompts(bs=batch_size)  # Stores segmentation prompts
+    # Initialiser les variables / Initialize variables
+    masks_from_prev = []  # Masques de l'itération précédente / Masks from the previous iteration
+    video_segments = {}   # Segments de masques traités pour chaque image / Stores processed mask segments for each frame
+    now_frame = 0         # Index de l'image courante / Current frame index
+    iter_count = 0        # Compteur d'itérations / Iteration counter
+    success = True        # Indicateur de réussite du traitement / Processing success flag
+    prompts_loader = Prompts(bs=batch_size)  # Invitations de segmentation enregistrées / Stores segmentation prompts
 
-    # Main loop to process video frames
+    # Boucle principale de traitement des images vidéo / Main loop to process video frames
     while True:
         print(f"Pass {iter_count} at frame {now_frame}, time: {datetime.now().time()}", flush=True)
         iter_count += 1
 
-        # Fetch the current frame's image
+        # Récupérer l'image courante / Fetch the current frame's image
         image = video_tensor[now_frame]
 
-        # Generate masks for the current frame
+        # Générer les masques pour l'image courante / Generate masks for the current frame
         if now_frame == 0 and masks_first_frame is not None:
             masks = masks_first_frame
         else:
             masks = mask_generator.generate(image)
 
-        # Filter and update masks based on thresholds
+        # Filtrer et mettre à jour les masques selon les seuils / Filter and update masks based on thresholds
         if masks:
             masks = masks_update(masks, iou_thr=iou_thr, score_thr=score_thr, inner_thr=inner_thr)[0]
         print("Masks updated at time: ", datetime.now().time(), flush=True)
 
-        # Handle masks for the first frame
+        # Traiter les masques de la première image / Handle masks for the first frame
         if now_frame == 0:
             for ann_obj_id, mask in enumerate(masks):
                 prompts_loader.add(ann_obj_id, 0, mask['segmentation'])
 
-        # Handle subsequent frames
+        # Traiter les images suivantes / Handle subsequent frames
         else:
-            # Identify and add new objects detected in the current frame
+            # Identifier et ajouter les nouveaux objets détectés dans l'image courante / Identify and add new objects detected in the current frame
             new_mask_list = search_new_obj(masks_from_prev, masks, None, mask_ratio_thresh)
             for obj_id, mask in enumerate(masks_from_prev):
-                if mask.sum() > 0:  # Skip empty masks
+                if mask.sum() > 0:  # Ignorer les masques vides / Skip empty masks
                     prompts_loader.add(obj_id, now_frame, mask[0])
 
-            # Add new masks to the prompts loader
+            # Ajouter les nouveaux masques au chargeur d'invites / Add new masks to the prompts loader
             for i, new_mask in enumerate(new_mask_list):
                 prompts_loader.add(prompts_loader.get_obj_num() + i, now_frame, new_mask['segmentation'])
 
         print("New masks added at time: ", datetime.now().time(), flush=True)
 
-        # Update video segments if necessary
+        # Mettre à jour les segments vidéo si nécessaire / Update video segments if necessary
         if now_frame == 0 or len(new_mask_list) > 0:
             video_segments = get_video_segments(prompts_loader, predictor, inference_state)
         print("Video segments updated at time: ", datetime.now().time(), flush=True)
 
-        # Check for saturation (frames with no masks)
-        max_area_no_mask = (0, -1)  # Ratio of unmasked area, frame index
+        # Vérifier la saturation (images sans masques) / Check for saturation (frames with no masks)
+        max_area_no_mask = (0, -1)  # Ratio de zone sans masque, index de l'image / Ratio of unmasked area, frame index
         for out_frame_idx in range(now_frame, len(video_tensor), vis_frame_stride):
             if not video_segments:
                 print("No masks found. Adjust parameters.")
@@ -684,14 +688,14 @@ def gen_video_masks(
 
         print("Saturation check complete at time: ", datetime.now().time(), flush=True)
 
-        # Terminate if saturated
+        # Terminer en cas de saturation / Terminate if saturated
         if max_area_no_mask[1] == -1:
             break
 
-        # Update frame index to the most empty frame
+        # Mettre à jour l'index vers l'image la plus vide / Update frame index to the most empty frame
         now_frame = max_area_no_mask[1]
 
-    # Generate final video segments if successful
+    # Générer les segments vidéo finaux en cas de succès / Generate final video segments if successful
     if max_area_no_mask == (-1, -1):
         video_segments = {}
     else:
@@ -701,7 +705,7 @@ def gen_video_masks(
 
 
 def check_saturation(now_frame, video_tensor, video_segments, vis_frame_stride, mask_ratio_thresh=None):
-    # Check saturation
+    # Vérifier la saturation / Check saturation
     masks_from_prev = []
     max_area_no_mask = (0,-1)
     
@@ -709,7 +713,7 @@ def check_saturation(now_frame, video_tensor, video_segments, vis_frame_stride, 
         if out_frame_idx < now_frame:
             continue
         
-        # If no object is found on the image, advance by 1
+        # Si aucun objet n'est trouvé dans l'image, avancer d'une unité / If no object is found on the image, advance by 1
         if len(video_segments) == 0:
             print("no mask found on image, need to tune parameter for it")
             max_area_no_mask = (-1, -1)
@@ -730,7 +734,7 @@ def check_saturation(now_frame, video_tensor, video_segments, vis_frame_stride, 
     
     print("saturation check at time: ", datetime.now().time(), flush=True)
 
-    # Is saturated
+    # Vérifier si la saturation est atteinte / Is saturated
     if max_area_no_mask[1] == -1:
         return True, -1, max_area_no_mask, mask_ratio_thresh, masks_from_prev
     
@@ -780,21 +784,21 @@ def gen_video_masks_with_prompts(
                                                           mask_prompts=current_mask_prompt,
                                                           prompt_only=prompt_only)
         
-        # TODO: User Experience on Speed: 
-        # Cache all_prompted_masks once a frame is processed (1) save / other protocal (yield a json object?) (2) render 
+        # TODO : Expérience utilisateur concernant la vitesse : / TODO: User experience regarding speed
+        # Mettre en cache all_prompted_masks après traitement d'une image (1) enregistrer / autre protocole (produire un objet JSON ?) (2) afficher / Cache all_prompted_masks once a frame is processed (1) save / other protocol (yield a JSON object?) (2) render
         
     if bboxes_prompts is None and point_prompts is None and label_prompts is None and mask_prompts is None:
-        # Edge case that 0 masks are provided
+        # Cas particulier où aucun masque n'est fourni / Edge case that 0 masks are provided
         all_prompted_masks[0] = mask_generator.generate(video_tensor[0])
         
-        # TODO: User Experience on Speed: 
-        # Cache all_prompted_masks once the first frame is processed (1) save / other protocal (yield a json object?) (2) render 
+        # TODO : Expérience utilisateur concernant la vitesse : / TODO: User experience regarding speed
+        # Mettre en cache all_prompted_masks après traitement de la première image (1) enregistrer / autre protocole (produire un objet JSON ?) (2) afficher / Cache all_prompted_masks once the first frame is processed (1) save / other protocol (yield a JSON object?) (2) render
     
     masks_from_prev = []
     video_segments = {}
 
-    # Process multiple images, we probably don't use it any way
-    prompts_loader = Prompts(bs=batch_size)  # hold all the clicks we add for visualization
+    # Traiter plusieurs images, même si cette branche est probablement inutilisée / Process multiple images, although this branch is probably unused
+    prompts_loader = Prompts(bs=batch_size)  # Conserver tous les clics ajoutés pour la visualisation / Hold all the clicks added for visualization
     
     success = True
     
@@ -805,16 +809,16 @@ def gen_video_masks_with_prompts(
     for fid, masks in all_prompted_masks.items():
         sum_id = prompts_loader.get_obj_num()
         
-        # Initialization of the object trajectory storage (prompt loader)
+        # Initialiser le stockage de trajectoires des objets (chargeur d'invites) / Initialization of the object trajectory storage (prompt loader)
         if len(masks) > 0:
             masks = masks_update(masks, iou_thr=iou_thr, score_thr=score_thr, inner_thr=inner_thr)[0]
             print("masks updated at time: ", datetime.now().time(), flush=True)
             
-        if len(prompts_loader.obj_list) == 0: # Nothing has been added to the object trajectory storage (prompt loader) yet
+        if len(prompts_loader.obj_list) == 0: # Rien n'a encore été ajouté au stockage des trajectoires d'objets (chargeur d'invites) / Nothing has been added to the object trajectory storage (prompt loader) yet
             ann_obj_id_list = range(len(masks))
             for ann_obj_id in ann_obj_id_list:
                 seg = masks[ann_obj_id]['segmentation']
-                # TODO: Check whether this is a bug on object frame id due to prompts
+                # TODO : Vérifier s'il s'agit d'un bogue sur l'identifiant d'image de l'objet lié aux invites / TODO: Check whether this is a bug on object frame id due to prompts
                 prompts_loader.add(ann_obj_id, 0, seg)
 
         else:
@@ -823,22 +827,22 @@ def gen_video_masks_with_prompts(
             no_mask_ratio = cal_no_mask_area_ratio(masks_from_prev)
             new_mask_list = search_new_obj(masks_from_prev, masks, None, no_mask_ratio)
 
-            # Add masks from last prediction to the object trajectory storage
+            # Ajouter les masques issus de la dernière prédiction au stockage des trajectoires d'objets / Add masks from last prediction to the object trajectory storage
             for id, mask in enumerate(masks_from_prev):
                 if mask.sum() == 0:
                     continue
                 prompts_loader.add(id, fid, mask[0])
 
-            # Add new masks from last prediction to the object trajectory storage, with new ids
+            # Ajouter les nouveaux masques issus de la dernière prédiction au stockage des trajectoires d'objets, avec de nouveaux identifiants / Add new masks from last prediction to the object trajectory storage, with new ids
             for i in range(len(new_mask_list)):
                 
                 new_mask = new_mask_list[i]['segmentation']
                 prompts_loader.add(sum_id+i, fid, new_mask)
 
-        # Propagating video segments
+        # Propager les segments vidéo / Propagating video segments
         video_segments = get_video_segments(prompts_loader, predictor, inference_state)
         
-        # Whether the lowest mask coverage of the frames in a video higher than a certain thres.
+        # Vérifier si la couverture minimale des masques dans la vidéo dépasse un certain seuil. / Whether the lowest mask coverage of the frames in a video higher than a certain thres.
         is_sat, now_frame, max_area_no_mask, mask_ratio_thresh, masks_from_prev = check_saturation(fid, video_tensor, video_segments, vis_frame_stride, mask_ratio_thresh)
     
     print("Prompted video segments updated at time: ", datetime.now().time(), flush=True)
@@ -877,10 +881,10 @@ def gen_video_masks_with_prompts(
         
         print("video segments updated at time: ", datetime.now().time(), flush=True)
         
-        # Check saturation
+        # Vérifier la saturation / Check saturation
         is_sat, now_frame, max_area_no_mask, mask_ratio_thresh, masks_from_prev = check_saturation(now_frame, video_tensor, video_segments, vis_frame_stride, mask_ratio_thresh)
         
-    ###### Final output ######
+    ###### Sortie finale / Final output ######
     if not prompt_only:
         if max_area_no_mask == (-1, -1):
             video_segments = {}
@@ -934,7 +938,7 @@ class Objectprompt:
         self.masks[fid] = mask
 
     def remove_point_prompt(self, fid, point_coord, eps=0.001):
-        """Remove the point and its corresponding label within a certain threshold for a given fid."""
+        """Supprime le point et son étiquette associée dans un seuil donné pour fid. / Remove the point and its corresponding label within a certain threshold for a given fid."""
         if fid in self.point_coords:
             for i, coord in enumerate(self.point_coords[fid]):
                 if all(abs(c1 - c2) < eps for c1, c2 in zip(coord, point_coord)):
@@ -943,7 +947,7 @@ class Objectprompt:
                     break
 
     def remove_bbox_prompt(self, fid, point_coord, eps=0.001):
-        """Remove the bbox for a given fid if the point_coord is inside it."""
+        """Supprime la bbox pour fid si point_coord se trouve à l'intérieur. / Remove the bbox for a given fid if the point_coord is inside it."""
         if fid in self.bboxes and self.bboxes[fid]:
             x_min, y_min, x_max, y_max = self.bboxes[fid][0]
             x, y = point_coord
@@ -951,17 +955,17 @@ class Objectprompt:
                 self.bboxes.pop(fid)
 
     def remove_mask_prompt(self, fid, point_coord, eps=0.001):
-        """Remove the mask for a given fid if the point_coord is inside the mask."""
+        """Supprime le masque pour fid si point_coord se trouve à l'intérieur du masque. / Remove the mask for a given fid if the point_coord is inside the mask."""
         if fid in self.masks and self.masks[fid]:
-            # Assuming masks are binary arrays with 1 indicating the region of interest
-            # and `point_coord` refers to pixel coordinates (x, y).
+            # Les masques sont supposés être des tableaux binaires où 1 indique la région d'intérêt / Assuming masks are binary arrays with 1 indicating the region of interest
+            # et `point_coord` désigne les coordonnées de pixel (x, y) / and `point_coord` refers to pixel coordinates (x, y)
             mask = self.masks[fid][0]
             x, y = map(int, point_coord)
             if 0 <= x < mask.shape[1] and 0 <= y < mask.shape[0] and mask[y, x] == 1:
                 self.masks.pop(fid)
 
     def to_tensor(self, device='cpu'):
-        """Convert the current prompts into tensor dictionaries."""
+        """Convertit les invites actuelles en dictionnaires de tenseurs. / Convert the current prompts into tensor dictionaries."""
         point_coords_tensor = {
             fid: torch.tensor(coords, device=device) for fid, coords in self.point_coords.items() if coords
         }
@@ -985,11 +989,11 @@ class Objectprompt:
 
 class ObjectPrompts:
     def __init__(self, object_prompt_ls: List[Objectprompt]):
-        # Store object prompts in a dictionary indexed by object IDs
+        # Stocker les invites d'objets dans un dictionnaire indexé par identifiants d'objet / Store object prompts in a dictionary indexed by object IDs
         self.object_prompts = {i: op for i, op in enumerate(object_prompt_ls)}
 
     def get_new_obj_id(self):
-        """Get a new object ID, filling in any holes if IDs have been removed."""
+        """Obtient un nouvel identifiant d'objet en remplissant les trous laissés par les identifiants supprimés. / Get a new object ID, filling in any holes if IDs have been removed."""
         existing_oids = list(self.object_prompts.keys())
         for i in range(len(existing_oids)):
             if i not in existing_oids:
@@ -997,20 +1001,20 @@ class ObjectPrompts:
         return len(existing_oids)
 
     def add_object_prompt(self, object_prompt):
-        """Add a new object prompt and assign it a new object ID."""
+        """Ajoute une nouvelle invite d'objet et lui attribue un nouvel identifiant. / Add a new object prompt and assign it a new object ID."""
         new_oid = self.get_new_obj_id()
         self.object_prompts[new_oid] = object_prompt
 
     def get_object_prompt(self, oid):
-        """Retrieve an object prompt by its object ID."""
+        """Récupère une invite d'objet selon son identifiant. / Retrieve an object prompt by its object ID."""
         return self.object_prompts.get(oid, None)
 
     def remove_object_prompt(self, oid):
-        """Remove an object prompt by its object ID."""
+        """Supprime une invite d'objet selon son identifiant. / Remove an object prompt by its object ID."""
         return self.object_prompts.pop(oid, None)
 
     def to_tensor(self, device='cpu'):
-        """Convert all object prompts into tensor dictionaries for frames and objects."""
+        """Convertit toutes les invites d'objets en dictionnaires de tenseurs pour les images et les objets. / Convert all object prompts into tensor dictionaries for frames and objects."""
         video_boxes: Dict[int, List[torch.Tensor]] = {}
         video_points: Dict[int, List[torch.Tensor]] = {}
         video_labels: Dict[int, List[torch.Tensor]] = {}
