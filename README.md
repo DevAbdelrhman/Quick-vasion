@@ -415,9 +415,9 @@ The actual annotation filename may be passed through --annotation-file. Video an
 
 ## Train both architectures
 
-    python scripts/train_object_classifier.py --dataset-dir data/openpvsg --annotation-file pvsg.json --architectures custom_cnn resnet18 --epochs 20 --batch-size 32
+    python scripts/train_object_classifier.py --dataset-dir data/openpvsg --annotation-file pvsg.json --architectures custom_cnn resnet18 --epochs 50 --early-stopping-patience 5 --batch-size 32
 
-Best and last checkpoints, class mapping, and epoch histories are saved under checkpoints/object_classifier/. ResNet18 downloads ImageNet weights on its first run; use --no-pretrained to disable that.
+Best and last checkpoints, class mapping, and epoch histories are saved under checkpoints/object_classifier/. Training runs for up to 50 epochs and uses early stopping with a default patience of 5 epochs based on validation loss. ResNet18 downloads ImageNet weights on its first run; use --no-pretrained to disable that.
 
 ## Evaluate a checkpoint
 
