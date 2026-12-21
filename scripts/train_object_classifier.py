@@ -56,6 +56,7 @@ def train_model(architecture, args, train_set, train_loader, val_loader, device,
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", patience=2, factor=0.5)
     best = float("inf")
+    epochs_without_improvement = 0
     history = []
     for epoch in range(1, args.epochs + 1):
         started = time.time()
@@ -72,7 +73,16 @@ def train_model(architecture, args, train_set, train_loader, val_loader, device,
         torch.save(state, out / f"last_{architecture}.pth")
         if va_loss < best:
             best = va_loss
+            epochs_without_improvement = 0
             torch.save(state, out / f"best_{architecture}.pth")
+        else:
+            epochs_without_improvement += 1
+
+        if epochs_without_improvement >= args.early_stopping_patience:
+            print(f"Early stopping {architecture}: validation loss did not improve for "
+                  f"{args.early_stopping_patience} consecutive epochs.")
+            break
+
     (out / f"history_{architecture}.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
     missing = [name for name, n in zip(train_set.classes, counts) if n == 0]
     if missing:
@@ -86,7 +96,9 @@ def main():
     p.add_argument("--output-dir", default="checkpoints/object_classifier")
     p.add_argument("--architectures", nargs="+", choices=["custom_cnn", "resnet18"],
                    default=["custom_cnn", "resnet18"])
-    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--epochs", type=int, default=50)
+    p.add_argument("--early-stopping-patience", type=int, default=5,
+                   help="Stop if validation loss does not improve for this many consecutive epochs")
     p.add_argument("--batch-size", type=int, default=32)
     p.add_argument("--learning-rate", type=float, default=1e-3)
     p.add_argument("--weight-decay", type=float, default=1e-4)
