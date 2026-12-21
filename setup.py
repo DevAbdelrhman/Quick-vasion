@@ -11,6 +11,8 @@ setup(
     packages=find_packages(),
     install_requires=[
         "torch",
+        "torchvision",
+        "scikit-learn",
         "numpy",
         "matplotlib",
         "Pillow",

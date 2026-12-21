@@ -21,6 +21,18 @@ class PredicateModel(nn.Module):
         self.clip_binary_model = AutoModel.from_pretrained(model_name).to(device)
 
         self.clip_processor = AutoProcessor.from_pretrained(model_name)
+        self.object_classifier_topk = 5
+        self.object_classifier_weight = 0.5
+
+    def configure_object_classifier(self, checkpoint_path, topk=5, weight=0.5):
+        """Attach a frozen OpenPVSG classifier while preserving legacy CLIP behavior."""
+        from laser.models.object_classifier import load_object_classifier
+        device = next(self.clip_cate_model.parameters()).device
+        bundle = load_object_classifier(checkpoint_path, device)
+        self.__dict__["_object_classifier_bundle"] = bundle
+        self.object_classifier_topk = max(1, int(topk))
+        self.object_classifier_weight = float(weight)
+        print(f"Loaded {len(bundle['classes'])} OpenPVSG classes from {checkpoint_path}")
 
     def load_from_v1(self, model_v1):
         self.clip_tokenizer = model_v1.clip_tokenizer
@@ -299,6 +311,23 @@ class PredicateModel(nn.Module):
                         if not cate_name in cate_prob_per_obj[oid]:
                             cate_prob_per_obj[oid][cate_name] = []
                         cate_prob_per_obj[oid][cate_name].append(prob)
+
+            # Fuse supervised OpenPVSG category scores into the per-object map
+            # consumed by the existing scene-graph candidate selection.
+            classifier_bundle = self.__dict__.get("_object_classifier_bundle")
+            if classifier_bundle is not None and len(cropped_objs) == len(object_ids):
+                from laser.models.object_classifier import predict_crops
+                predictions = predict_crops(
+                    classifier_bundle, cropped_objs, topk=self.object_classifier_topk
+                )
+                prediction_device = next(self.clip_cate_model.parameters()).device
+                for (_, object_id), class_predictions in zip(object_ids, predictions):
+                    for class_name, score in class_predictions:
+                        category_name = str(class_name).replace("_", " ")
+                        cate_prob_per_obj.setdefault(object_id, {}).setdefault(category_name, []).append(
+                            torch.tensor(score * self.object_classifier_weight,
+                                         device=prediction_device, dtype=torch.float32)
+                        )
 
             new_cate_prob_per_obj = {}
             obj_per_cate = {}

@@ -214,6 +214,13 @@ class Trainer():
             print("Initializing a model")
             predicate_model = PredicateModel(hidden_dim = latent_dim, num_top_pairs=train_num_top_pairs, device=device, model_name=clip_model_name).to(device)
         
+        classifier_checkpoint = os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_CHECKPOINT")
+        if classifier_checkpoint:
+            predicate_model.configure_object_classifier(
+                classifier_checkpoint,
+                topk=int(os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_TOPK", "5")),
+                weight=float(os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_WEIGHT", "0.5")),
+            )
         predicate_model.num_top_pairs = self.train_num_top_pairs
         
         if args.use_ddp:
@@ -1110,6 +1117,9 @@ def parse_args():
     parser.add_argument("--neg_entity_kw_cate_weight", type=float, default=0.1)
     parser.add_argument("--neg_entity_kw_unary_weight", type=float, default=0.1)
     parser.add_argument("--clip-model-name", type=str, default="openai/clip-vit-base-patch32")
+    parser.add_argument("--object-classifier-checkpoint", type=str, default=None)
+    parser.add_argument("--object-classifier-topk", type=int, default=5)
+    parser.add_argument("--object-classifier-weight", type=float, default=0.5)
 
     # Setting up directories
     parser.add_argument("--data-dir", type=str, default=data_dir)
@@ -1152,6 +1162,10 @@ def parse_args():
     parser.add_argument("--use-ddp", default=True)
     
     args = parser.parse_args()
+    if args.object_classifier_checkpoint:
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_CHECKPOINT"] = args.object_classifier_checkpoint
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_TOPK"] = str(args.object_classifier_topk)
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_WEIGHT"] = str(args.object_classifier_weight)
     
     torch.manual_seed(args.seed)
     random.seed(args.seed)

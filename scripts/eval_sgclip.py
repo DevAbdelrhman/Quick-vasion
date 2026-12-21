@@ -45,6 +45,9 @@ def parse_args(model_name=None, epoch_num=None):
     parser.add_argument("--load-model", default=True)
     parser.add_argument("--save-model", default=False)
     parser.add_argument("--clip-model-name", type=str, default="openai/clip-vit-base-patch32")
+    parser.add_argument("--object-classifier-checkpoint", type=str, default=None)
+    parser.add_argument("--object-classifier-topk", type=int, default=5)
+    parser.add_argument("--object-classifier-weight", type=float, default=0.5)
 
     # parser.add_argument("--report-dir", type=str, default=report_dir)
     # parser.add_argument("--result-dir", type=str, default=result_dir)
@@ -71,6 +74,10 @@ def parse_args(model_name=None, epoch_num=None):
     parser.add_argument("--gpu", type=int, default=-1)
 
     args = parser.parse_args()
+    if args.object_classifier_checkpoint:
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_CHECKPOINT"] = args.object_classifier_checkpoint
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_TOPK"] = str(args.object_classifier_topk)
+        os.environ["QUICK_VASION_OBJECT_CLASSIFIER_WEIGHT"] = str(args.object_classifier_weight)
 
     args.data_dir = os.path.abspath(os.path.join(os.path.abspath(__file__), f"../../data"))
     args.dataset_dir = os.path.abspath(os.path.join(args.data_dir, args.dataset))
@@ -274,6 +281,13 @@ class Tester():
             # Initialize a new predicate model
             predicate_model = PredicateModel(hidden_dim = 0, num_top_pairs=test_num_top_pairs, device=device, model_name=clip_model_name).to(device)
 
+        classifier_checkpoint = os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_CHECKPOINT")
+        if classifier_checkpoint:
+            predicate_model.configure_object_classifier(
+                classifier_checkpoint,
+                topk=int(os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_TOPK", "5")),
+                weight=float(os.environ.get("QUICK_VASION_OBJECT_CLASSIFIER_WEIGHT", "0.5")),
+            )
         predicate_model.num_top_pairs = self.test_num_top_pairs
         self.predicate_model = predicate_model
 

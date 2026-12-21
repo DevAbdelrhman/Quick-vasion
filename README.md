@@ -388,3 +388,47 @@ python test.py
 
 ---
 
+
+
+---
+
+# 4. OpenPVSG Object Classification (integrated)
+
+The OpenPVSG classification stage uses the repository's existing video and panoptic-mask structure. It isolates each non-background instance crop and predicts its OpenPVSG category. The top-k predictions are fused into the existing per-object category map used by Quick-Vasion's scene-graph candidate selection.
+
+## Models
+
+- **CustomCNN:** custom CNN trained from scratch.
+- **ResNet18:** transfer-learning comparison, initialized with ImageNet weights by default.
+- The classifier output vocabulary is loaded dynamically from the OpenPVSG annotation JSON (thing + stuff classes), not hard-coded to ten classes.
+- The classifier remains frozen when attached to the CLIP/Scallop pipeline. Existing CLIP category, unary, and binary branches remain active.
+
+## Expected data layout
+
+    data/openpvsg/
+    ├── pvsg.json
+    ├── VidOR/videos/ and VidOR/masks/
+    ├── EpicKitchen/videos/ and EpicKitchen/masks/
+    └── Ego4D/videos/ and Ego4D/masks/
+
+The actual annotation filename may be passed through --annotation-file. Video and mask names must match the conventions used by OpenPVSGBaseDataset.
+
+## Train both architectures
+
+    python scripts/train_object_classifier.py --dataset-dir data/openpvsg --annotation-file pvsg.json --architectures custom_cnn resnet18 --epochs 20 --batch-size 32
+
+Best and last checkpoints, class mapping, and epoch histories are saved under checkpoints/object_classifier/. ResNet18 downloads ImageNet weights on its first run; use --no-pretrained to disable that.
+
+## Evaluate a checkpoint
+
+    python scripts/evaluate_object_classifier.py --dataset-dir data/openpvsg --annotation-file pvsg.json --checkpoint checkpoints/object_classifier/best_resnet18.pth --phase val --output-dir reports/object_classifier
+
+Use --phase test only if the annotation JSON contains a test split. The report includes accuracy, top-5 accuracy, per-class precision/recall/F1, confusion matrix, and model-only latency.
+
+## Fuse the trained classifier into Quick-Vasion
+
+    python scripts/eval_sgclip.py --dataset openpvsg --object-classifier-checkpoint checkpoints/object_classifier/best_resnet18.pth --object-classifier-topk 5 --object-classifier-weight 0.5
+
+The classifier option is disabled by default; omitting its checkpoint preserves the original CLIP-only behavior. Scores are fused at the object-category stage, before the existing category candidates are used to filter relation pairs.
+
+**Note:** training and quality evaluation require the user's local OpenPVSG videos, masks, and annotation file. Classes without training examples are reported and cannot be learned in that run.
